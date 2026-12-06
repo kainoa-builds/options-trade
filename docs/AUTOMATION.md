@@ -73,15 +73,19 @@ Install the skill, then create both jobs. Ask Hermes:
 > Install the skill at `~/options-trade/skills/optrade-weekly-review`.
 
 > Create a recurring cron job that runs every weekday at 3:15pm
-> America/New_York. It should be a script-only job with no AI. It runs:
-> `cd ~/options-trade && .venv/bin/python -m optrade daily >> reports/cron.log 2>&1`
-> Notify me only if the run fails or the output contains "error" or
-> "Too Many Requests".
+> America/New_York (2:15pm Central). It should be a script-only job with no AI.
+> It runs:
+> `cd ~/options-trade && .venv/bin/python -m optrade daily --brief 2>&1 | tee -a reports/cron.log`
+> Send its output to me on Telegram after every run.
+
+`--brief` prints a short, phone-sized summary: trades opened and closed today,
+open positions, profit and loss to date, and any errors. The full report is
+still saved to `reports/daily/<date>.md`.
 
 > Create a recurring cron job every Saturday at 9:00am America/New_York that
 > uses the optrade-weekly-review skill. Prompt: "Run the optrade weekly
 > review in ~/options-trade, following AGENTS.md and the skill steps exactly.
-> Then send me the short summary."
+> Then send me the short summary on Telegram."
 
 Then ask Hermes to list its cron jobs and confirm both times are right. Hermes
 command syntax can change between versions, so these steps ask in plain

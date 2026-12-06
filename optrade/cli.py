@@ -188,6 +188,11 @@ def cmd_snapshot(a):
 def cmd_daily(a):
     from .experiments import run_daily
     path = run_daily(force=a.force, open_new=not a.manage_only)
+    if a.brief:
+        from .experiments import brief_summary
+        print(brief_summary(path))
+        print(f"(full report: {path})")
+        return
     print(open(path).read())
     print(f"report: {path}")
 
@@ -271,6 +276,7 @@ def main(argv=None):
     s = sub.add_parser("daily", help="automated cycle for every experiment variant (schedule this)")
     s.add_argument("--force", action="store_true", help="run even if the market is closed today")
     s.add_argument("--manage-only", action="store_true", help="manage exits, open nothing new")
+    s.add_argument("--brief", action="store_true", help="print a short summary (for Telegram); full report still saved")
     s.set_defaults(fn=cmd_daily)
 
     s = sub.add_parser("weekly", help="compare experiment variants, find patterns (schedule weekly)")

@@ -146,6 +146,35 @@ def run_daily(force: bool = False, open_new: bool = True) -> str:
     return _write(f"daily/{today}.md", lines)
 
 
+def brief_summary(report_path: str) -> str:
+    """A short, phone-sized summary of today's run (for Telegram etc.)."""
+    today = date.today().isoformat()
+    text = open(report_path).read()
+    if "Market closed today" in text:
+        return f"optrade {today}: market closed, no trading."
+    t = journal.trades()
+    lines = [f"optrade daily {today}"]
+    if not t.empty:
+        opened = t[t.opened_at.str.startswith(today)]
+        closed = t[t.closed_at.fillna("").str.startswith(today) & (t.status == "closed")]
+        for r in opened.itertuples():
+            lines.append(f"+ OPEN {r.ticker} {r.strategy} x{r.contracts} [{r.variant}]")
+        for r in closed.itertuples():
+            lines.append(f"- CLOSE {r.ticker} {r.strategy} {r.pnl:+.0f}$ ({r.exit_reason}) [{r.variant}]")
+        if opened.empty and closed.empty:
+            lines.append("No trades opened or closed today.")
+        op = t[t.status == "open"]
+        unreal = ((op.entry_price - op.last_mark) * 100 * op.contracts).sum() if not op.empty else 0.0
+        realized = t[t.status == "closed"].pnl.sum()
+        lines.append(f"Open positions: {len(op)} (unrealized {unreal:+.0f}$) | realized to date {realized:+.0f}$")
+    else:
+        lines.append("No trades yet.")
+    errors = [l for l in text.splitlines() if "error" in l.lower() or "too many requests" in l.lower()]
+    if errors:
+        lines.append(f"ERRORS ({len(errors)}): " + errors[0][:160])
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ weekly
 def _verdict(pnl: pd.Series) -> tuple[str, float | None]:
     n = len(pnl)
