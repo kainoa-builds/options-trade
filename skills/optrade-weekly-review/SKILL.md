@@ -47,3 +47,5 @@ cd ~/options-trade && .venv/bin/python -m optrade <command>
    the profit check:** run `.venv/bin/python -m optrade profit` and lead with
    its TOTAL line (profitable or losing, $ and %), then the week's change in
    total P&L versus last week's review, then the best and worst variant.
+   If the step-1 pull changed anything in `skills/` or `AGENTS.md`, end the
+   summary with one line per changed file saying what changed.
