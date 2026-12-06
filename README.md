@@ -38,12 +38,23 @@ review under the guardrails in [AGENTS.md](AGENTS.md). Setup:
 
 ## Setup
 
+Needs **Python 3.11 or newer** (tested on 3.13). On a Mac, the built-in
+`python3` is 3.9 and too old: install 3.13 from python.org and use `python3.13`.
+
 ```bash
-python3 -m venv .venv
+git clone -b claude/trusting-cray-hdk9op https://github.com/kainoa-builds/options-trade.git
+cd options-trade
+python3.13 -m venv .venv        # or any python >= 3.11
 source .venv/bin/activate
 pip install -r requirements.txt
 pytest -q
 ```
+
+**Where it runs:** the automated system runs on an always-on cloud server
+(Hermes Agent on a Hostinger VPS); see [docs/AUTOMATION.md](docs/AUTOMATION.md).
+That server copy holds the real journal. A laptop copy is handy for the
+Strategy Lab and backtests, but don't schedule trading in two places: each
+copy keeps its own separate journal.
 
 ### Alpaca paper trading (optional, recommended)
 
