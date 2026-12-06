@@ -119,3 +119,16 @@ def test_use_settings_restores():
     with use_settings({"short_delta": 0.11, "variant": "x"}):
         assert SETTINGS.short_delta == 0.11 and SETTINGS.variant == "x"
     assert SETTINGS.short_delta == before and SETTINGS.variant == "manual"
+
+
+def test_nyse_holidays():
+    from datetime import date
+    from optrade.experiments import nyse_holidays, is_trading_day
+    h26, h27 = nyse_holidays(2026), nyse_holidays(2027)
+    assert date(2026, 12, 25) in h26 and date(2026, 11, 26) in h26     # Christmas, Thanksgiving
+    assert date(2026, 4, 3) in h26 and date(2026, 7, 3) in h26          # Good Friday, July 4 observed (Sat)
+    assert date(2027, 1, 1) in h27 and date(2027, 3, 26) in h27         # New Year, Good Friday 2027
+    assert date(2027, 1, 18) in h27 and date(2027, 6, 18) in h27        # MLK, Juneteenth observed (Sat)
+    assert not is_trading_day(date(2026, 12, 25))
+    assert not is_trading_day(date(2026, 12, 6))                         # Sunday
+    assert is_trading_day(date(2026, 12, 7))

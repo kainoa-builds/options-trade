@@ -62,11 +62,64 @@ def load(path=EXPERIMENTS_FILE) -> dict[str, dict]:
     return variants
 
 
+def _easter(y: int) -> date:
+    """Gregorian Easter Sunday (anonymous algorithm)."""
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = (h + l - 7 * m + 114) % 31 + 1
+    return date(y, month, day)
+
+
+def nyse_holidays(y: int) -> set[date]:
+    """Full-day NYSE closures for year y (standard rules)."""
+    from datetime import timedelta
+
+    def nth_weekday(month, weekday, n):  # n-th weekday (0=Mon) of month
+        d = date(y, month, 1)
+        d += timedelta(days=(weekday - d.weekday()) % 7)
+        return d + timedelta(weeks=n - 1)
+
+    def last_weekday(month, weekday):
+        d = date(y, month + 1, 1) - timedelta(days=1) if month < 12 else date(y, 12, 31)
+        return d - timedelta(days=(d.weekday() - weekday) % 7)
+
+    def observed(d):  # Sat -> Fri, Sun -> Mon
+        return d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d
+
+    hol = {
+        nth_weekday(1, 0, 3),               # MLK Day
+        nth_weekday(2, 0, 3),               # Presidents Day
+        _easter(y) - timedelta(days=2),     # Good Friday
+        last_weekday(5, 0),                 # Memorial Day
+        observed(date(y, 6, 19)),           # Juneteenth
+        observed(date(y, 7, 4)),            # Independence Day
+        nth_weekday(9, 0, 1),               # Labor Day
+        nth_weekday(11, 3, 4),              # Thanksgiving
+        observed(date(y, 12, 25)),          # Christmas
+    }
+    ny = date(y, 1, 1)
+    if ny.weekday() != 5:                   # NYSE doesn't close Fri Dec 31 for a Saturday New Year
+        hol.add(observed(ny))
+    return hol
+
+
+def ny_today() -> date:
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("America/New_York")).date()
+
+
 def is_trading_day(d: date | None = None) -> bool:
-    d = d or date.today()
-    if d.weekday() >= 5:
+    d = d or ny_today()
+    if d.weekday() >= 5 or d in nyse_holidays(d.year):
         return False
-    try:  # ask Alpaca's market calendar when keys exist (handles holidays)
+    try:  # Alpaca's calendar, when keys exist, also catches unscheduled closures
         from .config import alpaca_keys
         if all(alpaca_keys()):
             from alpaca.trading.client import TradingClient
