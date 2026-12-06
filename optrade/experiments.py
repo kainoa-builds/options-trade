@@ -216,16 +216,55 @@ def brief_summary(report_path: str) -> str:
             lines.append(f"- CLOSE {r.ticker} {r.strategy} {r.pnl:+.0f}$ ({r.exit_reason}) [{r.variant}]")
         if opened.empty and closed.empty:
             lines.append("No trades opened or closed today.")
-        op = t[t.status == "open"]
-        unreal = ((op.entry_price - op.last_mark) * 100 * op.contracts).sum() if not op.empty else 0.0
-        realized = t[t.status == "closed"].pnl.sum()
-        lines.append(f"Open positions: {len(op)} (unrealized {unreal:+.0f}$) | realized to date {realized:+.0f}$")
+        lines += [""] + profit_scoreboard(t)
     else:
         lines.append("No trades yet.")
     errors = [l for l in text.splitlines() if "error" in l.lower() or "too many requests" in l.lower()]
     if errors:
         lines.append(f"ERRORS ({len(errors)}): " + errors[0][:160])
     return "\n".join(lines)
+
+
+def _unrealized(df: pd.DataFrame) -> float:
+    op = df[(df.status == "open") & df.last_mark.notna()]
+    return float(((op.entry_price - op.last_mark) * 100 * op.contracts).sum()) if not op.empty else 0.0
+
+
+def profit_scoreboard(t: pd.DataFrame | None = None) -> list[str]:
+    """Are we profitable? Overall and per variant, since the start.
+
+    Realized = closed trades. Open = mark-to-market of open trades at mid
+    price (what they'd be worth if closed now, before closing costs).
+    """
+    t = journal.trades() if t is None else t
+    variants = load()
+    t = t.assign(variant=t.variant.fillna("manual"))
+    lines = ["PROFIT CHECK (paper, since start)"]
+    tot_capital = tot_real = tot_unreal = 0.0
+    rows, most_closed = [], 0
+    for name, v in variants.items():
+        d = t[t.variant == name]
+        if d.empty and not v["enabled"]:
+            continue
+        capital = float(v["settings"].get("account_size", SETTINGS.account_size))
+        closed = d[d.status == "closed"]
+        real, unreal = float(closed.pnl.sum()), _unrealized(d)
+        wins = int((closed.pnl > 0).sum())
+        tot_capital += capital; tot_real += real; tot_unreal += unreal
+        most_closed = max(most_closed, len(closed))
+        total = real + unreal
+        rows.append(f"- {name}: {total:+,.0f}$ ({total / capital:+.2%}) | "
+                    f"{len(closed)} closed ({wins}W/{len(closed) - wins}L), "
+                    f"{int((d.status == 'open').sum())} open")
+    total = tot_real + tot_unreal
+    status = "PROFITABLE" if total > 0 else "LOSING" if total < 0 else "FLAT"
+    pct = total / tot_capital if tot_capital else 0.0
+    lines.append(f"TOTAL: {status} {total:+,.0f}$ ({pct:+.2%}) = realized {tot_real:+,.0f}$ + open {tot_unreal:+,.0f}$")
+    lines += rows
+    if most_closed < MIN_TRADES_FOR_VERDICT:
+        lines.append(f"Too early to judge: verdicts need {MIN_TRADES_FOR_VERDICT}+ closed trades per strategy "
+                     f"(most so far: {most_closed}).")
+    return lines
 
 
 # ------------------------------------------------------------------ weekly

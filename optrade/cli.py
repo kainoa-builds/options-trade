@@ -204,6 +204,11 @@ def cmd_weekly(a):
     print(f"report: {path}")
 
 
+def cmd_profit(a):
+    from .experiments import profit_scoreboard
+    print("\n".join(profit_scoreboard()))
+
+
 def cmd_experiments(a):
     from .experiments import load
     for name, v in load().items():
@@ -282,6 +287,9 @@ def main(argv=None):
     s = sub.add_parser("weekly", help="compare experiment variants, find patterns (schedule weekly)")
     s.add_argument("--no-backtest", action="store_true")
     s.set_defaults(fn=cmd_weekly)
+
+    s = sub.add_parser("profit", help="are we profitable? overall and per variant")
+    s.set_defaults(fn=cmd_profit)
 
     s = sub.add_parser("experiments", help="list experiment variants")
     s.set_defaults(fn=cmd_experiments)

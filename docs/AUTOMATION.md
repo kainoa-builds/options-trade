@@ -79,7 +79,9 @@ Install the skill, then create both jobs. Ask Hermes:
 > Send its output to me on Telegram after every run.
 
 `--brief` prints a short, phone-sized summary: trades opened and closed today,
-open positions, profit and loss to date, and any errors. The full report is
+a profit check (overall and per variant: profitable or losing, $ and %,
+win/loss count), and any errors. `python -m optrade profit` prints the same
+profit check on demand. The full report is
 still saved to `reports/daily/<date>.md`.
 
 > Create a recurring cron job every Saturday at 9:00am America/New_York that

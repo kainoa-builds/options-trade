@@ -111,7 +111,8 @@ Background reading, in order: `README.md` (what each module does),
 
 ## Talking to the human
 - Plain English; define any term the first time (IV rank, delta, expectancy…).
-- Lead with what matters: is anything broken? Did anything earn a verdict?
+- Lead with what matters: is anything broken? Are we profitable
+  (`python -m optrade profit`)? Did anything earn a verdict?
 - Be honest about uncertainty. Under 20 trades, say "too early to tell".
 - Never hype. Never suggest real money unless a variant has met every item on
   the paper → real-money checklist in `docs/PLAYBOOK.md`, and even then it's a

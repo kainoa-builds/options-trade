@@ -43,4 +43,7 @@ cd ~/options-trade && .venv/bin/python -m optrade <command>
    - Changes made + evidence (or "no changes" + why)
    - **Lesson for the trader**: one concept, explained simply, tied to a real
      trade from this week
-8. Reply with a short summary (under 150 words) for the human.
+8. Reply with a short summary (under 150 words) for the human. **Start it with
+   the profit check:** run `.venv/bin/python -m optrade profit` and lead with
+   its TOTAL line (profitable or losing, $ and %), then the week's change in
+   total P&L versus last week's review, then the best and worst variant.
