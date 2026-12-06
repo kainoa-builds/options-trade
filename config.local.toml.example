@@ -1,0 +1,4 @@
+# Copy to config.local.toml to override settings in optrade/config.py
+account_size = 25000
+max_risk_per_trade = 0.02
+# watchlist = ["SPY", "QQQ", "IWM", "AAPL", "MSFT"]
