@@ -30,6 +30,12 @@ honestly, refine, repeat.
 Read **[docs/PLAYBOOK.md](docs/PLAYBOOK.md)** first: it's the strategy
 research and the rules.
 
+**Automated experiments:** `experiments.toml` runs several rule variants side
+by side on paper. `python -m optrade daily` trades them; `python -m optrade weekly`
+scores them and finds patterns. An AI agent such as Hermes can run the weekly
+review under the guardrails in [AGENTS.md](AGENTS.md). Setup:
+**[docs/AUTOMATION.md](docs/AUTOMATION.md)**.
+
 ## Setup
 
 ```bash
@@ -101,7 +107,6 @@ if it helps both in-sample and out-of-sample.
 
 ## Roadmap
 
-- [ ] Scheduled daily run (snapshot + review + scan) with a summary report
 - [ ] Alpaca real-time option quotes as the primary data source
 - [ ] Calendar/diagonal spreads (needs two expirations)
 - [ ] Earnings-specific module (IV crush study)

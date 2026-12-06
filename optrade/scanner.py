@@ -90,7 +90,13 @@ def analyze_ticker(ticker: str, strategies: list[str] | None = None) -> tuple[di
     if ivr["iv"]:
         ctx["vol_premium"] = round(ivr["iv"] - fv, 3)   # + means options are rich vs forecast
 
-    chosen = strategies or playbook.strategies_for(reg.trend, ivr["iv_rank"])
+    chosen = strategies or SETTINGS.strategies or playbook.strategies_for(reg.trend, ivr["iv_rank"])
+    ivr_now = ivr["iv_rank"]
+    if not strategies and ivr_now is not None and (
+            (SETTINGS.min_iv_rank is not None and ivr_now < SETTINGS.min_iv_rank)
+            or (SETTINGS.max_iv_rank is not None and ivr_now > SETTINGS.max_iv_rank)):
+        chosen = []
+        ctx["skipped"] = f"IV rank {ivr_now} outside variant range"
     ctx["playbook"] = chosen
     if not chosen:
         return ctx, []
@@ -111,6 +117,7 @@ def analyze_ticker(ticker: str, strategies: list[str] | None = None) -> tuple[di
         if name != "Cash-Secured Put" and sz["contracts"] == 0:
             reasons.append(sz["reason"])
         ev = summ["edge"]["ev"]
+        pos._edge_ev = ev
         if ev <= SETTINGS.min_edge_ev:
             reasons.append(f"no edge: expected value ${ev:,.0f} after slippage")
         score = 100 * ev / ml if ml and not math.isinf(ml) else -999

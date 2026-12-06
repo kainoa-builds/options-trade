@@ -9,6 +9,10 @@ Daily workflow (paper trading):
 
 Or let the system run its own rules:
   python -m optrade auto              # review/close exits, then open top passing ideas
+
+Automated experiments (schedule these; see docs/AUTOMATION.md):
+  python -m optrade daily             # every variant in experiments.toml trades its rules
+  python -m optrade weekly            # scoreboard, verdicts, patterns -> reports/weekly/
 """
 from __future__ import annotations
 
@@ -181,6 +185,28 @@ def cmd_snapshot(a):
             print(f"{t}: error {e}")
 
 
+def cmd_daily(a):
+    from .experiments import run_daily
+    path = run_daily(force=a.force, open_new=not a.manage_only)
+    print(open(path).read())
+    print(f"report: {path}")
+
+
+def cmd_weekly(a):
+    from .experiments import weekly_report
+    path = weekly_report(backtest=not a.no_backtest)
+    print(open(path).read())
+    print(f"report: {path}")
+
+
+def cmd_experiments(a):
+    from .experiments import load
+    for name, v in load().items():
+        print(f"{'ON ' if v['enabled'] else 'off'} {name:22} broker={v['broker']:6} {v['description']}")
+        if v["settings"]:
+            print(f"    settings: {v['settings']}")
+
+
 def cmd_account(a):
     print(json.dumps(_broker(a.broker).account(), indent=2, default=str))
 
@@ -241,6 +267,18 @@ def main(argv=None):
     s = sub.add_parser("snapshot", help="record today's ATM IV (run daily)")
     s.add_argument("tickers", nargs="*")
     s.set_defaults(fn=cmd_snapshot)
+
+    s = sub.add_parser("daily", help="automated cycle for every experiment variant (schedule this)")
+    s.add_argument("--force", action="store_true", help="run even if the market is closed today")
+    s.add_argument("--manage-only", action="store_true", help="manage exits, open nothing new")
+    s.set_defaults(fn=cmd_daily)
+
+    s = sub.add_parser("weekly", help="compare experiment variants, find patterns (schedule weekly)")
+    s.add_argument("--no-backtest", action="store_true")
+    s.set_defaults(fn=cmd_weekly)
+
+    s = sub.add_parser("experiments", help="list experiment variants")
+    s.set_defaults(fn=cmd_experiments)
 
     s = sub.add_parser("account", help="show broker account")
     s.add_argument("--broker", choices=["sim", "alpaca"])

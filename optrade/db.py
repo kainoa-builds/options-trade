@@ -45,7 +45,12 @@ CREATE TABLE IF NOT EXISTS trades (
     last_marked_at TEXT,
     notes         TEXT,
     lesson        TEXT,           -- what you learned (fill this in!)
-    grade         TEXT            -- A-F: did you follow the plan? (not: did it win)
+    grade         TEXT,           -- A-F: did you follow the plan? (not: did it win)
+    variant       TEXT DEFAULT 'manual',  -- experiment arm (see experiments.toml)
+    dte_at_entry  INTEGER,
+    short_delta   REAL,
+    vol_premium   REAL,           -- IV minus our vol forecast at entry
+    edge_ev       REAL            -- model expected value at entry ($)
 );
 
 CREATE TABLE IF NOT EXISTS scans (
@@ -59,11 +64,22 @@ CREATE TABLE IF NOT EXISTS scans (
 """
 
 
+MIGRATIONS = {  # columns added after the first release
+    "trades": {"variant": "TEXT DEFAULT 'manual'", "dte_at_entry": "INTEGER",
+               "short_delta": "REAL", "vol_premium": "REAL", "edge_ev": "REAL"},
+}
+
+
 @contextmanager
 def connect():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    for table, cols in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for col, typ in cols.items():
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
     try:
         yield conn
         conn.commit()

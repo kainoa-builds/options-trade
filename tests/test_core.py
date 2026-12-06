@@ -92,3 +92,30 @@ def test_backtest_crash_hits_stop():
     t = r["trades"]
     crash = t[t.exit.astype(str) == str(m.index[300].date())]
     assert len(crash) > 0 and (crash.pnl < 0).all() and (crash.reason == "stop loss").all()
+
+
+def test_experiment_guardrails(tmp_path):
+    from optrade import experiments as X
+    ok = tmp_path / "ok.toml"
+    ok.write_text('[variants.a]\nsettings = { short_delta = 0.3 }\n')
+    assert X.load(ok)["a"]["broker"] == "sim"
+    bad = tmp_path / "bad.toml"
+    bad.write_text('[variants.a]\nsettings = { max_risk_per_trade = 0.05 }\n')
+    with pytest.raises(X.GuardrailError):
+        X.load(bad)
+    many = tmp_path / "many.toml"
+    many.write_text("".join(f"[variants.v{i}]\nsettings = {{}}\n" for i in range(7)))
+    with pytest.raises(X.GuardrailError):
+        X.load(many)
+    live = tmp_path / "live.toml"
+    live.write_text('[variants.a]\nbroker = "live"\nsettings = {}\n')
+    with pytest.raises(X.GuardrailError):
+        X.load(live)
+
+
+def test_use_settings_restores():
+    from optrade.config import SETTINGS, use_settings
+    before = SETTINGS.short_delta
+    with use_settings({"short_delta": 0.11, "variant": "x"}):
+        assert SETTINGS.short_delta == 0.11 and SETTINGS.variant == "x"
+    assert SETTINGS.short_delta == before and SETTINGS.variant == "manual"

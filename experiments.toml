@@ -1,0 +1,36 @@
+# Experiment arms: each variant paper-trades its own rules on its own virtual
+# account (account_size), so results can be compared side by side.
+#
+# Any setting from optrade/config.py can be overridden under [variants.NAME.settings].
+# Hard limits enforced in code (optrade/experiments.py): risk per trade <= 2%,
+# total risk <= 30%, at most 6 enabled variants, paper brokers only.
+#
+# Changes to this file must be logged in experiments/CHANGELOG.md.
+
+[variants.playbook]
+description = "Baseline: the full regime playbook (trend x IV rank matrix) with default rules."
+enabled = true
+broker = "sim"
+max_new_per_day = 2
+settings = {}
+
+[variants.put_spread_25d]
+description = "Bull put spreads only, ~25 delta, 50% take profit. Best walk-forward result on SPY."
+enabled = true
+broker = "sim"
+max_new_per_day = 2
+settings = { strategies = ["Bull Put Spread"], short_delta = 0.25, take_profit_credit = 0.5, watchlist = ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "JPM", "GLD"] }
+
+[variants.put_spread_high_iv]
+description = "Same as put_spread_25d but only when IV rank >= 30 (premium is rich). Tests the IV-rank filter."
+enabled = true
+broker = "sim"
+max_new_per_day = 2
+settings = { strategies = ["Bull Put Spread"], short_delta = 0.25, take_profit_credit = 0.5, min_iv_rank = 30.0, watchlist = ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "JPM", "GLD"] }
+
+[variants.call_debit_drift]
+description = "Bull call spreads only: harvest the upward drift of stocks (positive in SPY/QQQ backtests). The EV gate is off because the edge model assumes zero drift, so this also tests whether that model is too pessimistic for debit spreads."
+enabled = true
+broker = "sim"
+max_new_per_day = 2
+settings = { strategies = ["Bull Call Spread"], min_edge_ev = -1000000.0, watchlist = ["SPY", "QQQ", "IWM", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "NVDA", "SMH"] }

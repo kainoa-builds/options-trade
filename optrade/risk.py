@@ -12,15 +12,17 @@ from .db import connect
 
 
 def open_risk() -> float:
-    """Sum of max loss across open trades in the journal."""
+    """Sum of max loss across open trades of the current variant."""
     with connect() as c:
-        row = c.execute("SELECT COALESCE(SUM(max_loss),0) FROM trades WHERE status='open'").fetchone()
+        row = c.execute("SELECT COALESCE(SUM(max_loss),0) FROM trades "
+                        "WHERE status IN ('open','pending_open') AND variant=?", (SETTINGS.variant,)).fetchone()
     return float(row[0])
 
 
 def open_tickers() -> dict[str, int]:
     with connect() as c:
-        rows = c.execute("SELECT ticker, COUNT(*) FROM trades WHERE status='open' GROUP BY ticker").fetchall()
+        rows = c.execute("SELECT ticker, COUNT(*) FROM trades WHERE status IN ('open','pending_open') "
+                         "AND variant=? GROUP BY ticker", (SETTINGS.variant,)).fetchall()
     return {r[0]: r[1] for r in rows}
 
 

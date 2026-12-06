@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass, field, fields, asdict
 from pathlib import Path
 
@@ -64,6 +65,12 @@ class Settings:
     # --- Model --------------------------------------------------------------
     risk_free_rate: float = 0.04
 
+    # --- Experiments ----------------------------------------------------------
+    variant: str = "manual"              # which experiment arm a trade belongs to
+    strategies: list[str] = field(default_factory=list)  # empty = use the playbook matrix
+    min_iv_rank: float | None = None     # skip tickers below this IV rank
+    max_iv_rank: float | None = None     # skip tickers above this IV rank
+
     @classmethod
     def load(cls) -> "Settings":
         s = cls()
@@ -78,6 +85,22 @@ class Settings:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+@contextmanager
+def use_settings(overrides: dict | None):
+    """Temporarily apply setting overrides (e.g. for one experiment variant)."""
+    overrides = overrides or {}
+    valid = {f.name for f in fields(Settings)}
+    old = {k: getattr(SETTINGS, k) for k in overrides if k in valid}
+    try:
+        for k, v in overrides.items():
+            if k in valid:
+                setattr(SETTINGS, k, v)
+        yield SETTINGS
+    finally:
+        for k, v in old.items():
+            setattr(SETTINGS, k, v)
 
 
 def alpaca_keys() -> tuple[str | None, str | None]:

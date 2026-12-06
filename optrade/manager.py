@@ -104,11 +104,17 @@ def evaluate(t: dict, mark: float) -> tuple[str | None, dict]:
     return None, m
 
 
-def review(broker: Broker, auto_close: bool = False) -> list[dict]:
-    """Mark every open trade, flag exits, optionally close them."""
+def review(broker: Broker, auto_close: bool = False, variant: str | None = None) -> list[dict]:
+    """Mark every open trade, flag exits, optionally close them.
+
+    variant: only this experiment arm's trades (its exit rules must be the
+    active settings, see experiments.run_daily).
+    """
     out = []
     for t in journal.trades("open").to_dict("records"):
         if t["broker"] != broker.name:
+            continue
+        if variant is not None and (t.get("variant") or "manual") != variant:
             continue
         legs = json.loads(t["legs_json"])
         mk = broker.mark(legs)

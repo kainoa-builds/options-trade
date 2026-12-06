@@ -22,19 +22,27 @@ def now() -> str:
 
 def record_open(pos, contracts: int, entry_price: float | None, broker: str, order_id: str | None,
                 ctx: dict | None = None, thesis: str = "", status: str = "open") -> int:
+    from .config import SETTINGS
     ctx = ctx or {}
     s = pos.summary()
+    short = [l for l in pos.legs if l.side < 0 and l.type != "stock"]
+    long_ = [l for l in pos.legs if l.side > 0 and l.type != "stock"]
+    key_leg = (short or long_)[0] if (short or long_) else None
     with connect() as c:
         cur = c.execute(
             """INSERT INTO trades (opened_at, ticker, strategy, direction, legs_json, contracts,
                entry_price, max_profit, max_loss, pop, iv_rank, underlying_at_entry, regime,
-               thesis, status, broker, broker_order_id)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               thesis, status, broker, broker_order_id, variant, dte_at_entry, short_delta,
+               vol_premium, edge_ev)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (now(), pos.ticker, pos.name, pos.direction, json.dumps(pos.to_legs_json()), contracts,
              entry_price if entry_price is not None else pos.net_premium,
              (s["max_profit"] or 0) * contracts, (s["max_loss"] or 0) * contracts, s["pop"],
              ctx.get("iv_rank"), pos.underlying,
-             f"{ctx.get('trend', '?')}/{ctx.get('iv_bucket', '?')} IV", thesis, status, broker, order_id))
+             f"{ctx.get('trend', '?')}/{ctx.get('iv_bucket', '?')} IV", thesis, status, broker, order_id,
+             SETTINGS.variant, ctx.get("dte"),
+             abs(key_leg.delta) if key_leg is not None and key_leg.delta == key_leg.delta else None,
+             ctx.get("vol_premium"), (getattr(pos, "_edge_ev", None))))
         return cur.lastrowid
 
 

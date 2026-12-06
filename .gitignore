@@ -6,3 +6,4 @@ data/*.db
 data/cache/
 .env
 config.local.toml
+reports/
