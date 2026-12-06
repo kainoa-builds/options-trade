@@ -112,7 +112,9 @@ SSH tunnel instead:
 2. On your Mac: `ssh -L 8501:localhost:8501 <user>@<server-ip>`. Your
    Hostinger panel has the user and IP.
 3. Open http://localhost:8501 on the Mac. You're now seeing the server's live
-   journal and positions.
+   journal and positions. The **Experiments** tab is the main view: total
+   paper P&L, P&L per variant, cumulative P&L over time, pattern tables, open
+   positions, and every daily/weekly report and Hermes review.
 
 ### 5. Code updates
 

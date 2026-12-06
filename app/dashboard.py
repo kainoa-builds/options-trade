@@ -13,10 +13,10 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from optrade import data, journal, manager, playbook, scanner  # noqa: E402
+from optrade import data, experiments, journal, manager, playbook, scanner  # noqa: E402
 from optrade.backtest import BTConfig, run as bt_run  # noqa: E402
 from optrade.broker.alpaca import get_broker  # noqa: E402
-from optrade.config import SETTINGS, alpaca_keys, ROOT  # noqa: E402
+from optrade.config import SETTINGS, alpaca_keys, ROOT, use_settings  # noqa: E402
 from optrade.strategies import BUILDERS  # noqa: E402
 
 st.set_page_config(page_title="optrade", layout="wide")
@@ -29,7 +29,11 @@ broker_name = st.sidebar.radio("Broker", ["sim", "alpaca"] if has_keys else ["si
 broker = get_broker(broker_name)
 try:
     acct = broker.account()
-    st.sidebar.metric("Equity", f"${acct['equity']:,.0f}")
+    if broker.name == "sim":
+        st.sidebar.metric("Sim realized P&L (all variants)", f"${acct['realized_pnl']:+,.0f}",
+                          help="Each experiment variant has its own virtual account; see the Experiments tab")
+    else:
+        st.sidebar.metric("Equity", f"${acct['equity']:,.0f}")
     st.sidebar.caption(json.dumps({k: v for k, v in acct.items() if k != 'equity'}, default=str))
 except Exception as e:
     st.sidebar.error(f"account error: {e}")
@@ -66,10 +70,87 @@ def payoff_chart(pos, title=""):
     return fig
 
 
-tabs = st.tabs(["Scanner", "Strategy Lab", "Positions", "Journal", "Backtest", "Playbook"])
+(t_exp, t_scan, t_lab, t_pos, t_jour, t_bt, t_play) = st.tabs(
+    ["Experiments", "Scanner", "Strategy Lab", "Positions", "Journal", "Backtest", "Playbook"])
+
+# ---------------------------------------------------------------- experiments
+with t_exp:
+    st.subheader("Automated experiments: are we profitable?")
+    try:
+        arms = experiments.load()
+    except Exception as e:
+        arms = {}
+        st.error(f"experiments.toml: {e}")
+    tr = journal.trades()
+    tr = tr.assign(variant=tr.variant.fillna("manual")) if not tr.empty else tr
+    rows = []
+    for name, v in arms.items():
+        d = tr[tr.variant == name] if not tr.empty else tr
+        cap = float(v["settings"].get("account_size", SETTINGS.account_size))
+        closed = d[d.status == "closed"] if not d.empty else d
+        real = float(closed.pnl.sum()) if not closed.empty else 0.0
+        unreal = experiments._unrealized(d) if not d.empty else 0.0
+        verdict, t = experiments._verdict(closed.pnl if not closed.empty else pd.Series(dtype=float))
+        rows.append({"variant": name, "enabled": v["enabled"], "total_pnl": round(real + unreal, 2),
+                     "return": f"{(real + unreal) / cap:+.2%}", "realized": round(real, 2),
+                     "open_pnl": round(unreal, 2), "closed": len(closed),
+                     "wins": int((closed.pnl > 0).sum()) if not closed.empty else 0,
+                     "open": int((d.status == "open").sum()) if not d.empty else 0,
+                     "win_rate": round(float((closed.pnl > 0).mean()), 2) if not closed.empty else None,
+                     "verdict": verdict, "description": v["description"]})
+    sb = pd.DataFrame(rows)
+    if not sb.empty:
+        total = sb.total_pnl.sum()
+        cap_all = sum(float(v["settings"].get("account_size", SETTINGS.account_size)) for v in arms.values())
+        c = st.columns(4)
+        c[0].metric("Total paper P&L", f"${total:+,.0f}", f"{total / cap_all:+.2%}")
+        c[1].metric("Realized (closed)", f"${sb.realized.sum():+,.0f}")
+        c[2].metric("Open (mark-to-market)", f"${sb.open_pnl.sum():+,.0f}")
+        c[3].metric("Closed / open trades", f"{int(sb.closed.sum())} / {int(sb.open.sum())}")
+        fig = go.Figure(go.Bar(x=sb.variant, y=sb.total_pnl,
+                               marker_color=["#2e8b57" if x >= 0 else "#c0392b" for x in sb.total_pnl],
+                               text=[f"${x:+,.0f}" for x in sb.total_pnl], textposition="outside"))
+        fig.update_layout(title="P&L by strategy variant", height=320, yaxis_title="$", margin=dict(t=40, b=10))
+        st.plotly_chart(fig, width="stretch")
+        st.dataframe(sb, width="stretch", hide_index=True)
+        if sb.closed.max() < experiments.MIN_TRADES_FOR_VERDICT:
+            st.info(f"Too early to judge: verdicts need {experiments.MIN_TRADES_FOR_VERDICT}+ closed trades "
+                    f"per variant (most so far: {int(sb.closed.max())}).")
+    closed_all = tr[tr.status == "closed"].sort_values("closed_at") if not tr.empty else tr
+    if not closed_all.empty:
+        curve = closed_all.assign(day=closed_all.closed_at.str[:10]).pivot_table(
+            index="day", columns="variant", values="pnl", aggfunc="sum").fillna(0).cumsum()
+        fig = go.Figure([go.Scatter(x=curve.index, y=curve[c], name=c, mode="lines+markers") for c in curve])
+        fig.update_layout(title="Cumulative realized P&L by variant", height=340, yaxis_title="$",
+                          margin=dict(t=40, b=10))
+        fig.update_xaxes(type="category", title="close date")
+        st.plotly_chart(fig, width="stretch")
+        b = experiments._bucket(closed_all)
+        c1, c2 = st.columns(2)
+        for col, by, title in ((c1, "iv_bucket", "By IV rank at entry"), (c2, "trend", "By trend at entry"),
+                               (c1, "strategy", "By strategy"), (c2, "exit_reason", "By exit reason")):
+            g = experiments._group(b, by)
+            if not g.empty:
+                col.markdown(f"**{title}**")
+                col.dataframe(g, width="stretch", hide_index=True)
+    else:
+        st.caption("Charts appear once trades start closing (typically 1-4 weeks after opening).")
+    open_now = tr[tr.status == "open"] if not tr.empty else tr
+    if not open_now.empty:
+        st.markdown("**Open positions**")
+        st.dataframe(open_now[["id", "variant", "opened_at", "ticker", "strategy", "contracts", "entry_price",
+                               "last_mark", "max_profit", "max_loss", "pop"]], width="stretch", hide_index=True)
+    st.markdown("**Reports**")
+    rep_files = sorted((ROOT / "reports").glob("*/*.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if rep_files:
+        pick = st.selectbox("Daily reports, weekly reports and Hermes reviews (newest first)",
+                            [str(p.relative_to(ROOT)) for p in rep_files])
+        st.markdown((ROOT / pick).read_text())
+    else:
+        st.caption("No reports yet.")
 
 # ---------------------------------------------------------------- scanner
-with tabs[0]:
+with t_scan:
     st.subheader("Scan the watchlist")
     tick_in = st.text_input("Tickers", ", ".join(SETTINGS.watchlist))
     show_all = st.checkbox("Show rejected ideas (learn why)", value=True)
@@ -107,7 +188,7 @@ with tabs[0]:
                 c2.write(manager.place(idea, broker, int(n), thesis))
 
 # ---------------------------------------------------------------- strategy lab
-with tabs[1]:
+with t_lab:
     st.subheader("Strategy Lab: build any strategy on a live chain")
     c1, c2, c3, c4 = st.columns(4)
     t = c1.text_input("Ticker", "SPY").upper()
@@ -145,15 +226,29 @@ with tabs[1]:
         st.error(str(ex))
 
 # ---------------------------------------------------------------- positions
-with tabs[2]:
+with t_pos:
     st.subheader("Open positions")
     c1, c2 = st.columns(2)
-    if c1.button("Sync orders + mark positions"):
+    def review_all(auto_close: bool):
+        """Each experiment variant is reviewed with its OWN exit rules."""
+        rows = []
         for m in manager.sync_orders(broker):
             st.write(m)
-        st.session_state["review"] = manager.review(broker, auto_close=False)
+        arms = {"manual": {"settings": {}}}
+        try:
+            arms.update(experiments.load())
+        except Exception as e:
+            st.warning(f"experiments.toml: {e}")
+        for name, v in arms.items():
+            with use_settings({**v["settings"], "variant": name}):
+                for r in manager.review(broker, auto_close=auto_close, variant=name):
+                    rows.append({"variant": name, **r})
+        return rows
+
+    if c1.button("Sync orders + mark positions"):
+        st.session_state["review"] = review_all(False)
     if c2.button("Close everything that hit an exit rule"):
-        st.session_state["review"] = manager.review(broker, auto_close=True)
+        st.session_state["review"] = review_all(True)
     if st.session_state.get("review"):
         st.dataframe(pd.DataFrame(st.session_state["review"]), width="stretch", hide_index=True)
     open_df = journal.trades("open")
@@ -166,7 +261,7 @@ with tabs[2]:
             st.write(manager.close_trade(int(tid), broker))
 
 # ---------------------------------------------------------------- journal
-with tabs[3]:
+with t_jour:
     st.subheader("Journal and performance")
     s = journal.stats()
     if s.get("trades"):
@@ -194,7 +289,7 @@ with tabs[3]:
             st.success("saved")
 
 # ---------------------------------------------------------------- backtest
-with tabs[4]:
+with t_bt:
     st.subheader("Backtest rules on history")
     st.caption("Simulated option prices: Black-Scholes with real VIX/VXN/GVZ implied vol for SPY/QQQ/GLD, "
                "realized-vol proxy otherwise. Compare rules against each other; don't treat P&L as exact.")
@@ -224,7 +319,7 @@ with tabs[4]:
         st.dataframe(r["trades"], width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------- playbook
-with tabs[5]:
+with t_play:
     for f in ("PLAYBOOK.md", "RESEARCH_RESULTS.md"):
         p = ROOT / "docs" / f
         if p.exists():
